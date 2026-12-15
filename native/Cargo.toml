@@ -1,0 +1,21 @@
+[package]
+name = "opensky-capture"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "opensky-capture"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
