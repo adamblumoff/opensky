@@ -122,6 +122,9 @@ function atPointer(monitors, point, expected) {
       x,
       y,
       scale,
+      transform: transform ?? 0,
+      physicalWidth: width,
+      physicalHeight: height,
       width: Math.round((rotated ? height : width) / scale),
       height: Math.round((rotated ? width : height) / scale),
     };

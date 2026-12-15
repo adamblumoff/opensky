@@ -39,7 +39,7 @@ const {
   defaults,
 } = require("./providers");
 const { permissions } = require("./permissions");
-const { captureImage } = require("./hypr-capture");
+const { captureImage, captureModelFrame } = require("./hypr-capture");
 const { Visibility } = require("./visibility");
 let visibility;
 // Keep action coordinates on the display seen by the model. Idle live video
@@ -99,6 +99,9 @@ async function account(login) {
 ipcMain.handle("account", (_, login) => account(login));
 const linux = process.platform === "linux";
 const driver = linux ? require("./linux").linux() : require("./native");
+const nativeCapture = driver.hypr
+  ? require("./native-capture").captureHelper(app.isPackaged)
+  : undefined;
 // Keep overlay bounds and input transparency under XWayland. Hyprland handles
 // actual input and capture, including native Wayland clients.
 if (driver.hypr) app.commandLine.appendSwitch("ozone-platform", "x11");
@@ -280,6 +283,7 @@ function cancel() {
   }
 }
 function stop(message = "") {
+  nativeCapture?.close();
   clearTimeout(idleTimer);
   cancel();
   live?.close();
@@ -373,7 +377,16 @@ async function media(kind, arg, output) {
     const token = epoch;
     const selected = output ?? (await driver.monitor(null, taskOutput));
     if (token !== epoch) return "";
-    const image = await captureImage(driver, nativeImage, selected, kind, arg);
+    const image =
+      kind === "frame"
+        ? await captureModelFrame(
+            driver,
+            nativeImage,
+            selected,
+            nativeCapture,
+            () => token === epoch,
+          )
+        : await captureImage(driver, nativeImage, selected, kind, arg);
     if (token !== epoch) return "";
     if (kind === "frame") {
       lastFrameOutput = selected;
@@ -928,6 +941,7 @@ else
     });
   });
 app.on("will-quit", () => {
+  nativeCapture?.close();
   live?.close();
   auth?.close();
   globalShortcut.unregisterAll();

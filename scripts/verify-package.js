@@ -1,5 +1,5 @@
 // Cross-packaging needs the destination's optional Koffi dependency too.
-const { existsSync } = require("node:fs");
+const { existsSync, copyFileSync } = require("node:fs");
 const { join } = require("node:path");
 module.exports = async ({
   appOutDir,
@@ -17,6 +17,17 @@ module.exports = async ({
           "Resources",
         )
       : join(appOutDir, "resources");
+  if (
+    electronPlatformName === "linux" &&
+    process.env.OPENSKY_BUNDLE_CAPTURE === "1"
+  ) {
+    if (process.platform !== "linux" || cpu !== process.arch)
+      throw Error("Build the native helper on the target Linux architecture.");
+    copyFileSync(
+      join(__dirname, "../native/target/release/opensky-capture"),
+      join(root, "opensky-capture"),
+    );
+  }
   const entries = require("@electron/asar")
     .listPackage(join(root, "app.asar"))
     .map((s) => s.replaceAll("\\", "/"));

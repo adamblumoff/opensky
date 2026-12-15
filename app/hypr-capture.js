@@ -123,7 +123,24 @@ async function captureImage(driver, nativeImage, output, kind, arg) {
   );
 }
 
+// Never forward a stale frame or let a failed helper retry on a different display.
+async function captureModelFrame(driver, nativeImage, output, helper, active) {
+  validateOutput(output);
+  if (helper) {
+    const jpeg = await helper.frame(output);
+    if (!active()) return "";
+    await driver.monitor(null, output);
+    if (!active()) return "";
+    if (jpeg) return "data:image/jpeg;base64," + jpeg.toString("base64");
+  }
+  const image = await captureImage(driver, nativeImage, output, "frame");
+  if (!active()) return "";
+  await driver.monitor(null, output);
+  return active() ? image : "";
+}
+
 module.exports = {
+  captureModelFrame,
   captureImage,
   frameScale,
   testScale,
