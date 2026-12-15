@@ -22,6 +22,8 @@
     "test:chatgpt": "node scripts/start.js scripts/check-chatgpt.js",
     "test:gemini": "node scripts/check-gemini.js",
     "test:local": "node scripts/start.js scripts/check-local.js",
+    "bench:voice": "node scripts/voice-bench/run.js",
+    "results:voice": "node scripts/voice-bench/report.js",
     "results": "node scripts/results.js",
     "post": "node scripts/post.js",
     "verify:mac": "bash scripts/verify-mac.sh",

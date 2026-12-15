@@ -1,5 +1,7 @@
 # Opensky test data
 
+[OpenAI voice benchmarks and new-layout results](voice.md)
+
 [Methods and limits](../latency.md) · [Scoring code](../../scripts/results.js) · [Screenshots](../screenshots/) · [Local setup](../local.md)
 
 Run `npm run results` from the project root. No API calls or model downloads. Each JSONL file has one JSON object per line. Times are milliseconds. In the pointing files, `point` is in 0–1000 coordinates and `box` is in original PNG pixels. The original `hit` flags use the first version of the test, which misplaced the checkbox. The scorer applies the [corrected reference rectangle](../latency.md#pointing-at-controls) without changing the logs. An unanswered question counts as a miss.
