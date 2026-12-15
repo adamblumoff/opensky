@@ -78,8 +78,8 @@
         "app/**",
         "assets/**",
         "!node_modules/@tesseract.js-data/eng/4.0.0/**",
-        "!node_modules/koffi/**",
-        "!node_modules/@koromix/**"
+        "!node_modules/@koromix/koffi-win32-*/**",
+        "!node_modules/@koromix/koffi-darwin-*/**"
       ],
       "extraResources": [
         "packaging/omarchy/opensky.lua",

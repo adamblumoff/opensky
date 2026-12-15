@@ -220,6 +220,20 @@ async function show() {
   bar.show();
   bar.focus();
   ui("focus");
+  if (driver.hypr) {
+    const token = epoch;
+    try {
+      if (
+        (await driver.barFocused()) &&
+        token === epoch &&
+        !bar.isDestroyed() &&
+        bar.isVisible()
+      )
+        require("./xwayland-focus")(bar.getNativeWindowHandle());
+    } catch (error) {
+      console.warn("Could not restore XWayland focus:", error.message);
+    }
+  }
 }
 // XWayland can retain X focus after Hyprland has focused a Wayland client.
 const barFocused = () => (driver.hypr ? driver.barFocused() : bar.isFocused());

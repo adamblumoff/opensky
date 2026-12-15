@@ -36,7 +36,6 @@ module.exports = async ({
     if (!entries.includes(file))
       throw Error("Missing local label reader file: " + file);
   }
-  if (electronPlatformName === "linux") return;
   const name = "koffi-" + electronPlatformName + "-" + cpu;
   if (
     !existsSync(
