@@ -22,6 +22,10 @@ test("stateless video probe responds with synthetic frames, including the prior 
   });
   assert.equal(count, 4);
   assert.equal(requests[0].store, false);
+  assert.deepEqual(
+    requests.map((r) => r.tool_choice),
+    ["required", "required", "auto"],
+  );
   assert.equal(requests[1].input.at(-1).output.has_audio, false);
   const history = requests[2].input;
   assert.deepEqual(history.at(-2), clip);

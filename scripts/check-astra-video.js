@@ -81,6 +81,7 @@ async function check(key, request = fetch) {
         store: false,
         include: ["reasoning.encrypted_content"],
         tools: [{ type: "video_read", execution: "client" }],
+        tool_choice: count < 2 ? "required" : "auto",
         reasoning: { effort: "low" },
         max_output_tokens: 512,
         input,
