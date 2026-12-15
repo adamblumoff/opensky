@@ -8,6 +8,8 @@ Opensky can click and type in apps with your desktop permissions. A model can mi
 
 **Press Stop in the bar or tray to end the session.** You can use the tray even when the bar is hidden. Stop cancels pending work. It can’t undo a click or keystroke that already reached an app. On Omarchy, set up the [stop shortcut](docs/linux.md) before testing.
 
+**On Hyprland, capture follows the pointer.** Moving to a second monitor can share its contents during a live session, including during silence. The bar may be hidden while a command runs. Use the stop shortcut before moving to sensitive content. Other desktops use the primary display.
+
 ## What leaves your computer?
 
 | Connection | What gets sent and where |
@@ -19,7 +21,7 @@ Opensky can click and type in apps with your desktop permissions. A model can mi
 | OpenAI Realtime | OpenAI receives microphone audio while Opensky is listening, plus prompts and selected screen images. |
 | Vercel AI Gateway | The model list comes from Vercel’s public catalog without credentials. Whisper transcribes speech on this computer. For model requests, Vercel and the selected upstream provider receive your text, recent conversation, tool results and a current screenshot. Exact built-in commands bypass the gateway. |
 | OpenRouter API | OpenRouter and the providers it routes to receive text, screenshots and any voice clips. Opensky uses OpenRouter’s public catalog to list models. |
-| Gemini Live · Google AI Studio | Google receives your microphone audio and updates from your primary screen throughout a listening session. |
+| Gemini Live · Google AI Studio | Google receives your microphone audio and updates from the selected display throughout a listening session. |
 | Gemini Live · OpenRouter | OpenRouter and Google receive the same kinds of audio and screen updates. |
 
 ### Local connections
@@ -28,7 +30,7 @@ Use [trusted local servers](docs/local.md). Disable Ollama cloud features and St
 
 ### While Gemini Live is listening
 
-**Sharing continues through silence.** A private notification or someone talking nearby can become part of the session. Opensky samples your primary screen at up to one frame per second and sends extra images with typed commands and the results of actions. In text-only mode, it sends images on demand.
+**Sharing continues through silence.** A private notification or someone talking nearby can become part of the session. Opensky samples the selected display at up to one frame per second and sends extra images with typed commands and the results of actions. In text-only mode, it sends images on demand.
 
 For a request such as “point to the pause button”, Opensky can check for an exact English text match in a frame it has already shared. The text reader runs locally with bundled files. A match can reposition a visual label. It cannot trigger a click. Treat the marker as a suggestion, especially on a changing screen.
 

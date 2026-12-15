@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("sky", {
         "localGuide",
         "permissions",
         "testScreen",
+        "recordFrame",
         "getKey",
       ].includes(name)
     )

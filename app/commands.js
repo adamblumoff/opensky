@@ -57,7 +57,7 @@ const tool = {
   type: "function",
   name: "desktop",
   description:
-    "Perform ordered actions on the primary screen. All positions and dimensions use 0 to 1000 on each axis. Return to inspect the new screen after a change.",
+    "Perform ordered actions on the screen in the latest image. All positions and dimensions use 0 to 1000 on each axis. Return to inspect the new screen after a change.",
   parameters: {
     type: "object",
     required: ["steps"],

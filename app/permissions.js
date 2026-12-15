@@ -49,10 +49,13 @@ function permissions(
       : missing.length
         ? "Install " + missing.join(", ") + " and recheck."
         : hypr
-          ? "Hyprland tools found. Use one display."
+          ? "Controls the display under your pointer."
           : "X11 input via xdotool.",
-    screenDetail:
-      hypr && !has("grim") ? "Install grim to capture your display." : null,
+    screenDetail: hypr
+      ? has("grim")
+        ? "Captures only the display under your pointer."
+        : "Install grim to capture your display."
+      : null,
   };
 }
 module.exports = { permissions };

@@ -3,8 +3,9 @@ class Visibility {
   constructor(win) {
     this.win = win;
   }
-  park(point) {
-    if (!this.win.isVisible() || this.win.isFocused()) return false;
+  park(point, allowFocused = false) {
+    if (!this.win.isVisible() || (!allowFocused && this.win.isFocused()))
+      return false;
     if (point) {
       const b = this.win.getBounds();
       if (

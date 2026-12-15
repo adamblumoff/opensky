@@ -29,6 +29,16 @@ const descriptions = {
     "While listening, MiniCPM receives your mic and a screen image every second, even in silence. It writes temporary files on this computer. Replies are read-only. Type built-in commands to act.",
 };
 const localProviders = ["studio", "minicpm", "ollama"];
+// Hyprland capture uses the monitor under the pointer, including in live sessions.
+const screenName = () =>
+  prefs?.hypr ? "the monitor under your pointer" : "your primary screen";
+function notice(id) {
+  const text = descriptions[id].replace("your primary screen", screenName());
+  $("notice").textContent =
+    prefs?.hypr && text === descriptions[id]
+      ? text + " Screen capture follows your pointer between displays."
+      : text;
+}
 let localSpeech = false;
 let prefs,
   page,
@@ -96,6 +106,14 @@ function tabs(name) {
 }
 for (const tab of ["Connection", "Permissions", "Options"])
   $("tab" + tab).onclick = () => tabs(tab);
+document.querySelector("nav").onkeydown = (e) => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!step || checking) return;
+  const all = [...document.querySelectorAll("nav button")];
+  const next = all[(all.indexOf(e.target) + step + all.length) % all.length];
+  next.focus();
+  next.click();
+};
 function capabilities() {
   const tiers =
     selected() === "chatgpt" && choices.find((m) => m.id === modelId())?.tiers;
@@ -119,7 +137,9 @@ function capabilities() {
       : localProviders.includes(selected()) || selected() === "vercel"
         ? "Starts the microphone on launch. Whisper transcribes speech locally. Your selected vision model gets text and screen images as needed."
         : live
-          ? "Opening Opensky will stream your mic and primary screen to " +
+          ? "Opening Opensky will stream your mic and " +
+            screenName() +
+            " to " +
             (selected() === "gemini" ? "Google" : "OpenRouter and Google") +
             " until you stop. API charges may apply."
           : selected() === "api"
@@ -168,7 +188,7 @@ async function loadProvider(login = false, detect = false, refresh = false) {
   $("plan").hidden = id !== "chatgpt";
   $("localPanel").hidden = !localProviders.includes(id) && id !== "vercel";
   localSpeech = false;
-  $("notice").textContent = descriptions[id];
+  notice(id);
   $("fallback").hidden = true;
   $("login").hidden = true;
   $("account").textContent = login
@@ -277,7 +297,7 @@ async function loadProvider(login = false, detect = false, refresh = false) {
       const loading = loadProvider();
       $("fallback").hidden = false;
       $("fallback").textContent =
-        "No usable ChatGPT session detected. Enter a key above or select ChatGPT to sign in.";
+        "Choose ChatGPT to sign in, or skip setup to try local commands.";
       await loading;
       return;
     }
@@ -429,7 +449,8 @@ function closeSettings() {
   input.focus();
 }
 async function openSettings(saved, reconnect = false) {
-  sky.send("stop");
+  // Startup passes the initial settings. Stopping then would cancel window placement.
+  if (!saved) sky.send("stop");
   prefs = saved || (await sky.invoke("settings"));
   first = !prefs.onboarded;
   $("title").textContent = first ? "Welcome to Opensky" : "Opensky settings";
@@ -438,7 +459,8 @@ async function openSettings(saved, reconnect = false) {
     : "Manage your connection and desktop access.";
   $("command").hidden = $("identity").hidden = true;
   $("settings").hidden = false;
-  $("shortcut").textContent = prefs.shortcut;
+  $("shortcut").textContent = prefs.hypr ? "Super + Alt + O" : prefs.shortcut;
+  $("voiceShortcut").hidden = !prefs.hypr;
   $("provider").value = prefs.provider;
   $("preferences").value = prefs.preferences;
   $("slow").checked = prefs.slow;
@@ -502,18 +524,23 @@ $("settings").onsubmit = (e) => {
   e.preventDefault();
   save(first);
 };
-$("secondary").onclick = () =>
-  first && page === "Permissions" && canSpeak() ? save(false) : closeSettings();
+$("secondary").onclick = () => {
+  if (first && page === "Permissions" && canSpeak()) return save(false);
+  if (first && page !== "Permissions") localStorage.setItem("skipSetup", "yes");
+  closeSettings();
+};
 sky
   .invoke("settings")
   .then(async (saved) => {
     prefs = saved;
     if (!saved.onboarded) {
+      if (!saved.startVoice && localStorage.getItem("skipSetup") === "yes")
+        return closeSettings();
       await openSettings(saved);
       return;
     }
     displayModel(saved.provider, saved.models[saved.provider]);
-    if (saved.autoListen) await beginVoice();
+    if (saved.autoListen || saved.startVoice) await beginVoice();
     else if (saved.provider === "chatgpt") sky.send("warm");
   })
   .catch(fail);

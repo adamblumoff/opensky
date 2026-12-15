@@ -73,6 +73,16 @@ app
     for (let i = 0; i < 100 && bar.getBounds().height <= 300; i++)
       await wait(50);
     assert(bar.getBounds().height > 300);
+    // Skipping connection setup keeps the next launch local and silent.
+    await run('$("secondary").click()');
+    const reloaded = new Promise((resolve) =>
+      bar.webContents.once("did-finish-load", resolve),
+    );
+    bar.reload();
+    await reloaded;
+    await check('prefs && !prefs.onboarded && $("settings").hidden && !voice');
+    await run('$("gear").click()');
+    await check('!$("settings").hidden && $("provider").value==="api"');
     if (process.env.SKY_TEST_IMAGES)
       fs.writeFileSync(
         "/tmp/sky4-connect.png",

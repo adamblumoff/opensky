@@ -9,6 +9,7 @@ const {
   systemPreferences,
   safeStorage,
   clipboard,
+  ClipboardItem,
   nativeImage,
   shell,
   Menu,
@@ -38,8 +39,12 @@ const {
   defaults,
 } = require("./providers");
 const { permissions } = require("./permissions");
+const { captureImage } = require("./hypr-capture");
 const { Visibility } = require("./visibility");
 let visibility;
+// Keep action coordinates on the display seen by the model. Idle live video
+// may follow the pointer again after the current turn finishes.
+let taskOutput, lastFrameOutput, recordingOutput;
 const provider = () =>
   config.provider ||
   (process.env.OPENAI_API_KEY || config.secret
@@ -178,32 +183,50 @@ ipcMain.handle("permissions", (_, action) => {
 ipcMain.handle("testScreen", async () => {
   if (driver.hypr) {
     const output = await driver.monitor();
-    if (!(await driver.screenshot(output.name)).length)
-      throw Error("No screen image from grim.");
-    return true;
+    return captureImage(driver, nativeImage, output, "test");
   }
   return false;
 });
-function position(height) {
-  const a = primary().workArea;
+function position(height, a = primary().workArea) {
   bar.setBounds({
     x: Math.round(a.x + (a.width - 480) / 2),
-    y: a.y + 12,
+    y: a.y + (driver.hypr ? 40 : 12),
     width: 480,
     height,
   });
 }
-function show() {
+async function show() {
   if (visibility) visibility.parked = false;
   if (!bar.isFocused()) previous = driver.active?.();
+  if (driver.hypr) {
+    const token = epoch;
+    const output = await driver.monitor().catch(() => null);
+    if (token !== epoch || bar.isDestroyed()) return;
+    // Show first. Hyprland applies its window rules to the focused display
+    // when XWayland maps the window, overriding any earlier setBounds.
+    if (!bar.isVisible()) {
+      bar.show();
+      await delay(35);
+      if (token !== epoch || bar.isDestroyed() || !bar.isVisible()) return;
+    }
+    const b = bar.getBounds();
+    if (
+      output &&
+      !driver.contains(output, { x: b.x + b.width / 2, y: b.y + b.height / 2 })
+    ) {
+      position(b.height, output);
+    }
+  }
   bar.show();
   bar.focus();
   ui("focus");
 }
+// XWayland can retain X focus after Hyprland has focused a Wayland client.
+const barFocused = () => (driver.hypr ? driver.barFocused() : bar.isFocused());
 async function release() {
-  if (!bar.isFocused()) return;
+  if (!(await barFocused())) return;
   if (driver.hypr) {
-    await driver.release();
+    if (!(await driver.release(taskOutput))) visibility.park(null, true);
     return;
   }
   if (linux) {
@@ -235,6 +258,7 @@ function watchEscape() {
 function cancel() {
   disarm();
   epoch++;
+  taskOutput = lastFrameOutput = recordingOutput = null;
   ui("cancel");
   if (!overlay.isDestroyed()) {
     overlay.hide();
@@ -259,6 +283,7 @@ function listeningTip() {
     : "Opensky · Listening";
 }
 function finish(message) {
+  taskOutput = null;
   visibility?.restore();
   tray?.setToolTip(voice ? listeningTip() : "Opensky");
   disarm();
@@ -284,6 +309,7 @@ function disarm() {
   monitor = null;
 }
 function arm() {
+  if (driver.hypr && voice) taskOutput ??= lastFrameOutput;
   disarm();
   let origin,
     reading = false;
@@ -291,9 +317,9 @@ function arm() {
     async () => {
       if (reading) return;
       reading = true;
-      let current;
+      let current, focused;
       try {
-        current = await cursor();
+        [current, focused] = await Promise.all([cursor(), barFocused()]);
       } catch (e) {
         if (id === monitor) stop(e.message);
         return;
@@ -303,7 +329,7 @@ function arm() {
       if (id !== monitor) return;
       origin ??= current;
       if (bar.isDestroyed()) return disarm();
-      if (distance(origin, current) > 6 || driver.typing() || bar.isFocused()) {
+      if (distance(origin, current) > 6 || driver.typing() || focused) {
         live?.interrupt();
         finish("Paused · You took control");
       }
@@ -314,29 +340,32 @@ function arm() {
 let requestId = 0;
 const requests = new Map();
 ipcMain.on("result", (_, id, value, error) => requests.get(id)?.(value, error));
-async function media(kind, arg) {
+ipcMain.handle("recordFrame", async (event, id) => {
+  if (
+    !driver.hypr ||
+    event.sender !== bar.webContents ||
+    !recordingOutput ||
+    !requests.has(id)
+  )
+    throw Error("Recording stopped.");
+  const output = recordingOutput;
+  const bytes = await driver.videoFrame(output);
+  if (output !== recordingOutput || !requests.has(id))
+    throw Error("Recording stopped.");
+  return bytes;
+});
+async function media(kind, arg, output) {
   if (driver.hypr && kind !== "record") {
-    const output = await driver.monitor();
-    let img = nativeImage.createFromBuffer(
-      await driver.screenshot(output.name),
-    );
-    if (img.isEmpty()) throw Error("No screen image from grim.");
-    const { width, height } = img.getSize();
-    if (kind === "crop") {
-      const x = Math.floor((width * arg.x) / 1000),
-        y = Math.floor((height * arg.y) / 1000);
-      return img
-        .crop({
-          x,
-          y,
-          width: Math.max(1, Math.floor((width * arg.w) / 1000)),
-          height: Math.max(1, Math.floor((height * arg.h) / 1000)),
-        })
-        .toDataURL();
+    const token = epoch;
+    const selected = output ?? (await driver.monitor(null, taskOutput));
+    if (token !== epoch) return "";
+    const image = await captureImage(driver, nativeImage, selected, kind, arg);
+    if (token !== epoch) return "";
+    if (kind === "frame") {
+      lastFrameOutput = selected;
+      if (busy) taskOutput ??= selected;
     }
-    if (Math.max(width, height) > 1440)
-      img = img.resize(width >= height ? { width: 1440 } : { height: 1440 });
-    return "data:image/jpeg;base64," + img.toJPEG(78).toString("base64");
+    return image;
   }
   return new Promise((resolve, reject) => {
     const id = ++requestId;
@@ -353,9 +382,17 @@ async function media(kind, arg) {
     ui("media", { id, kind, arg });
   });
 }
-function mark(s) {
-  if (!overlay.isVisible()) overlay.setBounds(primary().bounds);
-  overlay.showInactive();
+async function mark(s, { x, y, width, height }) {
+  if (!overlay.isVisible()) {
+    const token = epoch;
+    overlay.setBounds({ x, y, width, height });
+    overlay.showInactive();
+    if (driver.hypr) {
+      await delay(35);
+      if (token !== epoch || !overlay.isVisible()) return;
+      overlay.setBounds({ x, y, width, height });
+    }
+  }
   overlay.webContents.send("mark", s);
   clearTimeout(clearMarks);
   clearMarks = setTimeout(() => {
@@ -385,13 +422,20 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 async function act(steps, localOnly = false) {
   disarm();
   const token = epoch;
-  const bounds = driver.hypr ? await driver.monitor() : primary().bounds;
   let last = await cursor(),
     result = "";
+  const bounds = driver.hypr
+    ? await driver.monitor(
+        last,
+        taskOutput ?? (localOnly ? null : lastFrameOutput),
+      )
+    : primary().bounds;
   const check = async () => {
-    const current = await cursor();
+    const [current, focused] = await Promise.all([cursor(), barFocused()]);
     if (token !== epoch) throw Error("Cancelled");
-    if (distance(last, current) > 5 || bar.isFocused() || driver.typing())
+    if (driver.hypr && !driver.contains(bounds, current))
+      throw Error("Paused · Pointer moved to another display.");
+    if (distance(last, current) > 5 || focused || driver.typing())
       throw Error("Paused · You took control");
   };
   for (const s of validate(steps)) {
@@ -400,23 +444,36 @@ async function act(steps, localOnly = false) {
     if (!["label", "line", "box", "open", "record"].includes(a)) await check();
     status(a.replaceAll("_", " ") + "…");
     if (["label", "box", "line"].includes(a)) {
-      mark(s);
+      await mark(s, bounds);
       continue;
     }
     if (a === "copy_region") {
-      const data = await media("crop", s);
+      if (driver.hypr && visibility.park(null, true)) await delay(55);
+      if (token !== epoch) return;
+      const data = await media("crop", s, bounds);
       await check();
-      clipboard.writeImage(nativeImage.createFromDataURL(data));
-      result = "Screenshot copied";
+      const image = driver.hypr ? data : nativeImage.createFromDataURL(data);
+      if (image.isEmpty()) throw Error("No image to copy.");
+      const png = new Blob([image.toPNG()], { type: "image/png" });
+      await clipboard.write([new ClipboardItem({ "image/png": png })]);
+      result = driver.hypr
+        ? "Screenshot copied · " + bounds.name
+        : "Screenshot copied";
       continue;
     }
     if (a === "record") {
-      const data = await media("record", s.seconds);
+      if (driver.hypr && visibility.park(null, true)) await delay(55);
+      if (token !== epoch) return;
+      if (driver.hypr) recordingOutput = bounds;
+      const data = await media("record", s.seconds).finally(() => {
+        if (token === epoch) recordingOutput = null;
+      });
       if (token !== epoch) return;
       const file = path.join(
         app.getPath("videos"),
         "Opensky-" + Date.now() + ".webm",
       );
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
       await fs.promises.writeFile(file, Buffer.from(data));
       result = "Saved " + file;
       continue;
@@ -474,6 +531,10 @@ async function act(steps, localOnly = false) {
       );
     }
     if (a === "scroll") await driver.scroll(s.dy);
+    if (driver.hypr && (a === "press" || a === "type")) {
+      await driver.checkKeyboard(bounds);
+      await check();
+    }
     if (a === "press") await driver.press(s.text);
     if (a === "type") {
       for (const chunk of linux ? [s.text] : s.text.match(/.{1,60}/gsu)) {
@@ -525,7 +586,7 @@ function connect() {
   }[mode];
   let settled;
   function prepare() {
-    if (visibility.park()) {
+    if (visibility.park(null, driver.hypr)) {
       tray.setToolTip(voice ? listeningTip() : "Opensky · Working");
       settled = delay(55);
     }
@@ -569,7 +630,12 @@ function connect() {
     arm,
   }));
 }
-ipcMain.handle("settings", settings);
+let startVoice = process.argv.includes("--talk");
+ipcMain.handle("settings", () => {
+  const result = { ...settings(), startVoice };
+  startVoice = false;
+  return result;
+});
 ipcMain.handle("localModels", (_, id) => discover(id));
 ipcMain.handle("localGuide", () =>
   shell.openExternal(
@@ -701,7 +767,19 @@ ipcMain.on("command", async (_, input) => {
   busy = true;
   ui("busy", true);
   try {
-    await release();
+    if (driver.hypr) {
+      const selected = await driver.monitor();
+      if (token !== epoch) return;
+      taskOutput = selected;
+    }
+    // Dispatching focus can warp the pointer to the center of another window.
+    // Hide the bar instead when the command depends on the original location.
+    if (
+      driver.hypr &&
+      ["copy_region", "record", "click", "scroll"].includes(step?.action)
+    ) {
+      if (visibility.park(null, true)) await delay(55);
+    } else if (!driver.hypr || step?.action !== "label") await release();
     if (token !== epoch) return;
 
     if (step) {
@@ -759,6 +837,7 @@ else
       async (req, callback) => {
         if (req.frame !== bar.webContents.mainFrame) return callback({});
         try {
+          if (driver.hypr) return callback({});
           const sources = await desktopCapturer.getSources({
             types: ["screen"],
             thumbnailSize: { width: 0, height: 0 },
@@ -811,11 +890,16 @@ else
     );
     tray.on("click", show);
     app.on("activate", show);
-    app.on("second-instance", (_, argv) => {
-      if (argv.includes("--stop")) {
+    app.on("second-instance", async (_, argv) => {
+      const talk = argv.includes("--talk");
+      if (argv.includes("--stop") || (talk && (voice || busy))) {
         stop();
         bar.hide();
-      } else show();
+        return;
+      }
+      const token = epoch;
+      await show();
+      if (talk && token === epoch) ui("talk");
     });
     screen.on("display-metrics-changed", () =>
       position(bar.getBounds().height),

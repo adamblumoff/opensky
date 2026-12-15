@@ -1,3 +1,13 @@
+# Opensky for Hyprland
+
+This fork of [Saad Kamal’s Opensky](https://github.com/saadkamal/opensky) adds a compact voice bar, microphone level feedback and capture on the monitor under the pointer. On Omarchy, use **Super + Alt + O** for the bar, **Super + Alt + V** for voice and **Super + Alt + Esc** to stop. Set up the [desktop tools and shortcuts](docs/linux.md) first.
+
+Choose **Skip for now** to try local commands without connecting an account. Type `screenshot` to copy the current monitor, `record 3` for a three-second WebM, or `label Hello` to check placement. Press **Ctrl + ,** to choose a provider later.
+
+**Build this fork from source.** The release downloads, screenshots, demos and historical benchmarks below describe upstream Opensky.
+
+---
+
 <p align="center">
   <a href="https://saadkamal.github.io/opensky/"><img src="docs/banner.png" width="100%" alt="Opensky — Your desktop, by voice or text."></a>
 </p>
@@ -44,7 +54,7 @@ I built Opensky with **[GPT-6.3 Astra](https://developers.openai.com/api/docs/mo
 
 We signed the Mac and Windows downloads. Apple notarized the Mac app and disk image.
 
-**Using Omarchy?** Follow the [Hyprland guide](docs/linux.md) to float the bar and bind shortcuts to show and stop it. Hyprland support is experimental and requires one active display. X11 uses `xdotool`.
+**Using Omarchy?** Follow the [Hyprland guide](docs/linux.md) to float the bar and bind shortcuts to show and stop it. This fork follows the pointer on multi-monitor Hyprland desktops. X11 uses `xdotool`.
 
 ## Quick start
 
@@ -59,7 +69,7 @@ For voice control or questions about your screen, open **Connection** during set
 Press <kbd>Ctrl</kbd> + <kbd>Space</kbd> or choose **Show Opensky** from the tray. The bar gets out of the way while Opensky works. Check **Preferences** for your shortcut if another app already uses it.
 
 > [!IMPORTANT]
-> Use **Stop** in the bar or tray to end the session. **Gemini Live and MiniCPM Live share your mic and primary screen even when you’re silent.** MiniCPM processes them locally. If you enable **Listen automatically on launch**, sharing starts as soon as you open Opensky. Close private windows and watch each action. [What leaves your computer?](SECURITY.md)
+> Use **Stop** in the bar or tray to end the session. **Gemini Live and MiniCPM Live share your mic and screen even when you’re silent.** MiniCPM processes them locally. If you enable **Listen automatically on launch**, sharing starts as soon as you open Opensky. Close private windows and watch each action. [What leaves your computer?](SECURITY.md)
 
 Where global shortcuts work, press <kbd>Esc</kbd> during a task to stop. Press it again within a second to hide the bar. On Hyprland, use the [stop shortcut](packaging/omarchy/opensky.lua) or run `opensky --stop`.
 

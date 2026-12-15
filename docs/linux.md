@@ -1,6 +1,6 @@
 # Linux and Omarchy
 
-The Linux x64 build works with **X11** and has experimental support for **Omarchy with Hyprland**. On Hyprland, use one active display. Opensky can’t control other Wayland desktops yet. Run it as your regular user. Don’t grant root or raw input device access.
+The Linux build works with **X11** and has experimental support for **Omarchy with Hyprland**. On Hyprland, the pointer selects the display. Opensky can’t control other Wayland desktops yet. Run it as your regular user. Don’t grant root or raw input device access.
 
 ## 1. Install the desktop tools
 
@@ -15,24 +15,24 @@ yay -S --needed wlrctl
 
 For the tray icon, your desktop needs a status notifier host. To save an API key, unlock Secret Service or KWallet.
 
-## 2. Unpack the release
+## 2. Build this fork
 
-Download the Linux archive and `SHA256SUMS` from [Opensky 0.6.0](https://github.com/saadkamal/opensky/releases/tag/v0.6.0). From your downloads folder, verify the archive.
-
-```sh
-sha256sum --check --ignore-missing SHA256SUMS
-```
-
-Once the Linux archive shows `OK`, unpack it and link the executable. If `~/.local/bin/opensky` already exists, check where it points before updating it.
+Use Node.js 24 and npm in the repository. Choose the command for your CPU.
 
 ```sh
-mkdir -p ~/.local/opt ~/.local/bin
-tar -xzf Opensky-0.6.0-linux-x64.tar.gz -C ~/.local/opt
-ln -s ~/.local/opt/Opensky-0.6.0-linux-x64/opensky ~/.local/bin/opensky
-~/.local/bin/opensky
+npm ci
+npm run dist:linux        # x64
+# or
+npm run dist:linux:arm64  # ARM64
 ```
 
-Keep the executable and its resources together. Add `~/.local/bin` to your desktop session’s `PATH` if needed. To build from source, run `npm ci && npm run dist:linux` in the repository.
+Extract the resulting archive into `~/.local/opt`. Keep the executable, helpers and resources together. Link its `opensky` executable from `~/.local/bin/opensky` and add that directory to the desktop session’s PATH. On a Surface with Chromium GPU startup issues, launch with `opensky --ozone-platform=x11 --disable-gpu`. The Surface package’s `start` script already sets those flags and adds its bundled wlrctl to PATH.
+
+### Multiple monitors
+
+Move the pointer to a display before opening the bar. Screenshots copy that display at full resolution. Model images use at most 1440 pixels on the longer side. An idle live session can follow your pointer to the other monitor, so pause sharing before moving to private content.
+
+Once a command has a target display, crossing to another display can interrupt it. Retry from the desired screen. For keyboard commands, first focus the target app on that screen. A recording stays on its original display and stops if you cross to another one.
 
 ## 3. Set up shortcuts on Omarchy
 
@@ -41,9 +41,10 @@ Hyprland can intercept Ctrl + Space and Esc. Run `omarchy menu keybindings --pri
 | Shortcut | Terminal command | What it does |
 | --- | --- | --- |
 | Super + Alt + O | `opensky` | Open Opensky or bring the bar back. |
+| Super + Alt + V | `opensky --talk` | Start voice after setup, or stop an active session. |
 | Super + Alt + Esc | `opensky --stop` | End the session and hide the bar. |
 
-If Opensky is outside your `PATH`, use the absolute path in both bindings. Try the stop shortcut before asking a model to control your desktop.
+If Opensky is outside your `PATH`, use the absolute path in all three bindings. Try the stop shortcut before asking a model to control your desktop.
 
 ## 4. Check your setup
 
@@ -61,5 +62,5 @@ If you use display scaling, check that the pointer lands where you expect. **Sto
 ## If something doesn’t work
 
 - **The bar or pointer is misplaced.** The bar uses XWayland for positioning. On Hyprland, Opensky reads the display size and cursor position with `hyprctl` and moves the pointer with the Lua dispatcher. See [Omarchy bindings](https://github.com/basecamp/omarchy/blob/master/config/hypr/bindings.lua) and [Hyprland dispatchers](https://wiki.hypr.land/configuring/core/dispatchers/).
-- **Typing, clicking or capture fails.** On Hyprland, `wtype` sends keystrokes, `wlrctl` handles clicks and scrolling, and `grim` captures screenshots. Screen recording uses Electron and may require desktop portal support.
+- **Typing, clicking or capture fails.** On Hyprland, `wtype` sends keystrokes, `wlrctl` handles clicks and scrolling, and `grim` captures screenshots. On Hyprland, recording uses grim and Electron to write a WebM in your Videos folder at up to 12 frames per second.
 - **An app won’t open.** Check the [app mappings](../app/linux.js). For example, `open files` uses `xdg-open`, `open calculator` needs `gnome-calculator` and `open notes` needs Obsidian.

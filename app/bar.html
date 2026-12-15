@@ -14,24 +14,36 @@
       <form id="command">
         <img
           src="../assets/icon.svg"
-          width="32"
+          width="22"
+          height="22"
           alt="Opensky"
           title="Drag to move Opensky"
         />
         <input
           id="prompt"
-          placeholder="Ask Opensky to do something…"
+          placeholder="Type a command, or press Enter to talk"
           autocomplete="off"
           aria-label="Command"
         />
-        <button type="button" id="gear" title="Settings" aria-label="Settings">
+        <button
+          type="button"
+          id="gear"
+          title="Settings (Ctrl+,)"
+          aria-label="Settings"
+        >
           <svg viewBox="0 0 24 24">
             <path d="M4 7h7m4 0h5M4 17h3m4 0h9" />
             <circle cx="13" cy="7" r="2.5" />
             <circle cx="9" cy="17" r="2.5" />
           </svg>
         </button>
-        <button id="stop" type="button" hidden title="Stop" aria-label="Stop">
+        <button
+          id="stop"
+          type="button"
+          hidden
+          title="Stop (Esc Esc)"
+          aria-label="Stop"
+        >
           <svg viewBox="0 0 24 24">
             <rect
               x="6"
@@ -54,15 +66,17 @@
       </form>
       <section id="response" hidden>
         <div role="status" id="answer"></div>
-        <button id="dismiss" title="Dismiss">×</button>
+        <button type="button" id="dismiss" title="Dismiss" aria-label="Dismiss">
+          ×
+        </button>
       </section>
       <div id="identity" hidden>
         <span id="dot"></span><span id="activeModel"></span
-        ><span id="state"></span>
+        ><span id="state"></span><span id="where" hidden></span>
       </div>
       <form id="settings" hidden>
         <header>
-          <img src="../assets/icon.svg" width="36" alt="" />
+          <img src="../assets/icon.svg" width="28" height="28" alt="" />
           <div>
             <strong id="title">Welcome to Opensky</strong
             ><small id="subtitle">Set up your desktop assistant</small>
@@ -176,6 +190,14 @@
         <section id="optionsPage" hidden>
           <div class="row">
             <label>Show Opensky</label><kbd id="shortcut"></kbd>
+          </div>
+          <div id="voiceShortcut" hidden>
+            <div class="row">
+              <label>Toggle voice</label><kbd>Super + Alt + V</kbd>
+            </div>
+            <div class="row">
+              <label>Stop and hide</label><kbd>Super + Alt + Esc</kbd>
+            </div>
           </div>
           <label for="preferences">Custom instructions</label>
           <textarea

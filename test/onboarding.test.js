@@ -151,6 +151,21 @@ test("a covered target parks the bar once and restores it without taking focus",
   v.restore();
   assert(!visible);
 });
+test("a focused bar can be hidden for a Hyprland capture", () => {
+  let visible = true;
+  const visibility = new Visibility({
+    isVisible: () => visible,
+    isFocused: () => true,
+    isDestroyed: () => false,
+    hide: () => (visible = false),
+    showInactive: () => (visible = true),
+  });
+  assert(!visibility.park());
+  assert(visibility.park(null, true));
+  assert(!visible);
+  visibility.restore();
+  assert(visible);
+});
 test("OpenRouter voice, vision, action feedback and text use the selected model", async () => {
   const calls = [],
     events = [];

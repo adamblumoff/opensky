@@ -96,6 +96,43 @@ function launch(name) {
     });
   });
 }
+function contains(bounds, point) {
+  return (
+    point.x >= bounds.x &&
+    point.x < bounds.x + bounds.width &&
+    point.y >= bounds.y &&
+    point.y < bounds.y + bounds.height
+  );
+}
+
+// Hyprland reports physical modes, but cursorpos and dispatch use logical pixels.
+function atPointer(monitors, point, expected) {
+  for (const m of monitors) {
+    if (
+      m.disabled ||
+      m.dpmsStatus === false ||
+      (m.mirrorOf && m.mirrorOf !== "none")
+    )
+      continue;
+    const { name, x, y, width, height, scale, transform } = m;
+    if (!name || !(scale > 0)) continue;
+    const rotated = transform % 2 === 1;
+    const output = {
+      name,
+      x,
+      y,
+      scale,
+      width: Math.round((rotated ? height : width) / scale),
+      height: Math.round((rotated ? width : height) / scale),
+    };
+    if (!contains(output, point)) continue;
+    if (expected && Object.keys(output).some((k) => output[k] !== expected[k]))
+      throw Error("Paused · Display changed. Try again on this screen.");
+    return output;
+  }
+  throw Error("Move the pointer onto an active display and try again.");
+}
+
 function linux(env = process.env, exec = run) {
   const hypr = Boolean(env.HYPRLAND_INSTANCE_SIGNATURE);
   function supported() {
@@ -111,8 +148,40 @@ function linux(env = process.env, exec = run) {
     hypr,
     launch,
     typing: () => false,
-    async release() {
-      if (hypr) await dispatch("hl.dsp.focus({ last = true })");
+    async barFocused() {
+      const window = JSON.parse(await exec("hyprctl", ["-j", "activewindow"]));
+      return window.pid === process.pid;
+    },
+    async release(expected) {
+      if (!hypr) return;
+      // The globally last window can be on the other display and warp the pointer.
+      const point = await this.cursor();
+      const [monitors, clients] = await Promise.all(
+        ["monitors", "clients"].map(async (what) =>
+          JSON.parse(await exec("hyprctl", ["-j", what])),
+        ),
+      );
+      const output = atPointer(monitors, point, expected);
+      const m = monitors.find((m) => m.name === output.name);
+      const workspace = m.specialWorkspace?.id || m.activeWorkspace.id;
+      const previous = clients
+        .filter(
+          (w) =>
+            w.monitor === m.id &&
+            w.workspace.id === workspace &&
+            w.mapped &&
+            !w.hidden &&
+            w.pid !== process.pid &&
+            w.focusHistoryID >= 0,
+        )
+        .sort((a, b) => a.focusHistoryID - b.focusHistoryID)[0];
+      if (!previous) return false;
+      if (!/^0x[0-9a-f]+$/i.test(previous.address))
+        throw Error("Invalid window address");
+      await dispatch(
+        'hl.dsp.focus({ window = "address:' + previous.address + '" })',
+      );
+      return true;
     },
     async cursor() {
       const { x, y } = JSON.parse(await exec("hyprctl", ["-j", "cursorpos"]));
@@ -120,24 +189,35 @@ function linux(env = process.env, exec = run) {
         throw Error("Cannot read the Hyprland pointer.");
       return { x, y };
     },
-    async monitor() {
-      const monitors = JSON.parse(await exec("hyprctl", ["-j", "monitors"]));
-      if (monitors.length !== 1)
-        throw Error(
-          "Hyprland control currently requires a single active output.",
-        );
-      const { x, y, width, height, scale, transform, name } = monitors[0];
-      const rotated = transform % 2 === 1;
-      return {
-        name,
-        x,
-        y,
-        width: Math.round((rotated ? height : width) / scale),
-        height: Math.round((rotated ? width : height) / scale),
-      };
+    contains,
+    async monitor(point, expected) {
+      const [raw, cursor] = await Promise.all([
+        exec("hyprctl", ["-j", "monitors"]),
+        point ?? this.cursor(),
+      ]);
+      return atPointer(JSON.parse(raw), cursor, expected);
     },
-    async screenshot(output) {
-      return exec("grim", ["-o", output, "-t", "png", "-l", "1", "-"]);
+    async checkKeyboard(output) {
+      const win = JSON.parse(await exec("hyprctl", ["-j", "activewindow"]));
+      if (
+        !win.at ||
+        win.pid === process.pid ||
+        !contains(output, {
+          x: win.at[0] + win.size[0] / 2,
+          y: win.at[1] + win.size[1] / 2,
+        })
+      )
+        throw Error("Focus a window on the display under the pointer first.");
+    },
+    async screenshot(output, scale) {
+      if (!output) throw Error("Choose a display to capture.");
+      const args = ["-o", output, "-t", "png", "-l", "1"];
+      if (scale != null) args.push("-s", String(scale));
+      return exec("grim", [...args, "-"]);
+    },
+    async videoFrame(output) {
+      await this.monitor(null, output);
+      return exec("grim", ["-o", output.name, "-t", "jpeg", "-q", "85", "-"]);
     },
     async move({ x, y }) {
       supported();

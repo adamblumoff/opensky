@@ -7,6 +7,7 @@ let voice = false,
   recorder,
   display,
   opening,
+  meter,
   version = 0;
 const video = document.createElement("video");
 video.muted = true;
@@ -28,20 +29,82 @@ function refresh() {
       ? "Working"
       : "";
   $("identity").classList.toggle("listening", voice);
+  const sharing = voice && $("state").textContent.includes("screen");
+  // Hyprland frames come from the monitor under the pointer, not the primary one.
+  $("where").hidden = !(sharing && prefs?.hypr);
+  $("where").textContent = "· under pointer";
+  $("where").title = "Opensky shares the monitor under your pointer";
+  document.querySelector("main").classList.toggle("busy", busy && !voice);
+  input.placeholder = voice
+    ? "Listening… or type instead"
+    : busy
+      ? "Working…"
+      : "Type a command, or press Enter to talk";
+  if (!voice) stopMeter();
 }
-function status(text) {
+// Drive the waveform from real microphone levels.
+function startMeter(source) {
+  stopMeter();
+  const analyser = source.context.createAnalyser();
+  analyser.fftSize = 512;
+  analyser.smoothingTimeConstant = 0.5;
+  source.connect(analyser);
+  const data = new Uint8Array(analyser.fftSize);
+  const bars = [...document.querySelectorAll(".waves i")];
+  const shape = [0.55, 0.85, 1, 0.8, 0.6];
+  let level = 0,
+    frame;
+  const tick = () => {
+    analyser.getByteTimeDomainData(data);
+    let sum = 0;
+    for (const v of data) sum += (v - 128) ** 2;
+    const rms = Math.sqrt(sum / data.length) / 128;
+    level = Math.max(Math.min(1, rms * 5), level * 0.82);
+    const t = performance.now() / 140;
+    bars.forEach((bar, i) => {
+      const wobble = 0.75 + 0.25 * Math.sin(t + i * 1.7);
+      bar.style.transform = `scaleY(${Math.max(0.18, level * shape[i] * wobble).toFixed(3)})`;
+    });
+    frame = requestAnimationFrame(tick);
+  };
+  document.querySelector(".waves").classList.add("live");
+  tick();
+  meter = () => {
+    cancelAnimationFrame(frame);
+    analyser.disconnect();
+  };
+}
+function stopMeter() {
+  if (!meter) return;
+  meter();
+  meter = null;
+  document.querySelector(".waves").classList.remove("live");
+  document
+    .querySelectorAll(".waves i")
+    .forEach((i) => (i.style.transform = ""));
+}
+let dismissTimer;
+function status(text, tone = "") {
+  clearTimeout(dismissTimer);
+  // The pill already shows the listening state.
+  if (!text || text === "Listening…") text = "";
   $("response").hidden = !text;
+  $("response").className =
+    tone || (/^(Done|Screenshot copied|Copied|Saved)\b/.test(text) ? "ok" : "");
   $("answer").textContent = text;
   $("answer").scrollTop = $("answer").scrollHeight;
+  if (text === "Done" || text.startsWith("Screenshot copied"))
+    dismissTimer = setTimeout(() => status(""), 2600);
 }
 function fail(e) {
-  status(
-    e.message.replace(/^Error invoking remote method '[^']+': Error: /, ""),
-  );
+  status(message(e), "error");
 }
 input.oninput = () => {
   refresh();
-  if (input.value.length === 1 && $("settings").hidden) sky.send("warm");
+  if (input.value.length === 1 && $("settings").hidden) {
+    if (!busy) status("");
+    sky.send("warm");
+  }
 };
 $("dismiss").onclick = () => status("");
 function release() {
@@ -86,11 +149,10 @@ async function startVoice() {
   processor.port.onmessage = (e) => {
     if (voice) sky.send("audio", e.data);
   };
-  context
-    .createMediaStreamSource(stream)
-    .connect(processor)
-    .connect(context.destination);
+  const source = context.createMediaStreamSource(stream);
+  source.connect(processor).connect(context.destination);
   await context.resume();
+  if (v === version && voice) startMeter(source);
   if (v === version && session.capture) await capture();
 }
 $("command").onsubmit = async (e) => {
@@ -117,7 +179,10 @@ async function beginVoice() {
 }
 $("stop").onclick = () => sky.send("stop");
 document.onkeydown = (e) => {
-  if (e.key === "Escape") {
+  if (e.key === "," && (e.ctrlKey || e.metaKey) && $("settings").hidden) {
+    e.preventDefault();
+    $("gear").click();
+  } else if (e.key === "Escape") {
     if (!$("settings").hidden) $("back").click();
     else sky.send("hide");
   }
@@ -142,7 +207,63 @@ function capture() {
   return opening;
 }
 const frameCanvas = document.createElement("canvas");
-async function media(kind, arg) {
+// The Wayland portal can offer the entire desktop. Record only frames
+// from the output chosen by the main process when this command began.
+async function recordOutput(seconds, id) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const parts = [];
+  const v = version;
+  let current, source, done;
+  try {
+    let end;
+    do {
+      const started = performance.now();
+      const bytes = await sky.invoke("recordFrame", id);
+      const image = await createImageBitmap(
+        new Blob([bytes], { type: "image/jpeg" }),
+      );
+      try {
+        if (v !== version) throw Error("Cancelled");
+        if (!current) {
+          canvas.width = image.width;
+          canvas.height = image.height;
+          source = canvas.captureStream(12);
+          current = recorder = new MediaRecorder(source, {
+            mimeType: "video/webm",
+          });
+          current.ondataavailable = (e) => parts.push(e.data);
+          done = new Promise((resolve) => {
+            current.onstop = resolve;
+          });
+          current.start();
+          end = performance.now() + seconds * 1000;
+        }
+        ctx.drawImage(image, 0, 0);
+      } finally {
+        image.close();
+      }
+      await new Promise((resolve) =>
+        setTimeout(
+          resolve,
+          Math.max(0, 1000 / 12 - (performance.now() - started)),
+        ),
+      );
+    } while (performance.now() < end && current.state === "recording");
+    if (current.state !== "recording") throw Error("Recording interrupted.");
+    current.stop();
+    await done;
+    const video = new Blob(parts);
+    if (!video.size) throw Error("Recording failed.");
+    return video.arrayBuffer();
+  } finally {
+    if (current?.state === "recording") current.stop();
+    source?.getTracks().forEach((track) => track.stop());
+    if (recorder === current) recorder = null;
+  }
+}
+async function media(kind, arg, id) {
+  if (kind === "record" && prefs?.hypr) return recordOutput(arg, id);
   await capture();
   if (kind === "record") {
     const parts = [];
@@ -182,6 +303,10 @@ async function media(kind, arg) {
 }
 sky.on("ui", async (name, data) => {
   switch (name) {
+    case "talk":
+      if (voice || busy) sky.send("stop");
+      else if ($("settings").hidden) beginVoice();
+      break;
     case "setup":
       input.value = data;
       refresh();
@@ -214,9 +339,9 @@ sky.on("ui", async (name, data) => {
       break;
     case "media":
       try {
-        sky.send("result", data.id, await media(data.kind, data.arg));
+        sky.send("result", data.id, await media(data.kind, data.arg, data.id));
       } catch (e) {
-        sky.send("result", data.id, null, e.message);
+        sky.send("result", data.id, null, message(e));
       }
   }
 });

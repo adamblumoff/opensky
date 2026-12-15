@@ -9,23 +9,121 @@
     />
     <link rel="stylesheet" href="label.css" />
     <style>
+      html,
       body {
         margin: 0;
+        width: 100%;
+        height: 100%;
         overflow: hidden;
+        background: transparent;
       }
-      div {
+      #layer {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        contain: style;
+      }
+      .mark,
+      .label,
+      .box,
+      .line {
         position: absolute;
         box-sizing: border-box;
+        pointer-events: none;
+      }
+      /* Avoid CSS filter offscreen render passes on transparent ARM64/XWayland surfaces. */
+      .label {
+        filter: none;
+      }
+      /* Dual-layer pointer: dark contrast casing + bright cobalt fill, tip at exact (x, y). */
+      .label::before {
+        left: -8px;
+        bottom: -1px;
+        width: 16px;
+        height: 34px;
+        background: rgba(10, 18, 36, 0.62);
+        clip-path: polygon(
+          38% 0,
+          62% 0,
+          62% 62%,
+          100% 62%,
+          50% 100%,
+          0 62%,
+          38% 62%
+        );
+      }
+      .label::after {
+        content: "";
+        position: absolute;
+        left: -6px;
+        bottom: 0;
+        width: 12px;
+        height: 32px;
+        background: linear-gradient(180deg, #1556d6 0%, #3d8dff 100%);
+        clip-path: polygon(
+          40% 0,
+          60% 0,
+          60% 65%,
+          96% 65%,
+          50% 97%,
+          4% 65%,
+          40% 65%
+        );
+      }
+      .label.below::before {
+        bottom: auto;
+        top: -1px;
+        transform: rotate(180deg);
+      }
+      .label.below::after {
+        bottom: auto;
+        top: 0;
+        transform: rotate(180deg);
+      }
+      .label span,
+      .box span,
+      .line span {
+        font:
+          600 14.5px/1.35 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.01em;
+        color: #ffffff;
+        background: linear-gradient(180deg, #2272fb 0%, #1556d6 100%);
+        border: 1px solid rgba(255, 255, 255, 0.34);
+        border-radius: 9px;
+        padding: 6px 12px;
+        box-shadow:
+          0 0 0 1px rgba(10, 18, 36, 0.52),
+          0 6px 18px -3px rgba(10, 18, 36, 0.34);
+        max-width: min(36vw, 420px);
+        max-height: calc(100vh - 16px);
+        text-wrap: balance;
+        -webkit-font-smoothing: antialiased;
       }
       .box {
-        border: 3px solid #2379ff;
-        border-radius: 12px;
-        box-shadow: 0 0 0 2px #fff9;
-        background: #46a9ff18;
+        border: 2px solid #267bff;
+        border-radius: 10px;
+        background: rgba(38, 123, 255, 0.08);
+        box-shadow:
+          0 0 0 1px rgba(10, 18, 36, 0.48),
+          inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+          0 6px 18px -4px rgba(10, 18, 36, 0.24);
+      }
+      .box span {
+        transform: none;
+      }
+      .line svg {
+        display: block;
+        overflow: visible;
       }
     </style>
   </head>
   <body>
+    <div id="layer" aria-hidden="true"></div>
     <script src="label.js"></script>
     <script src="overlay.js"></script>
   </body>
