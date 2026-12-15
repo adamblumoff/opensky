@@ -172,3 +172,88 @@ test("speech preview uploads only the first and latest distinct views", async ()
   );
   assert.equal(client.preview, null);
 });
+test("a short command uses the opening capture already in progress", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const capture = t.mock.fn(
+    () => new Promise((resolve) => setTimeout(() => resolve(frame), 350)),
+  );
+  const arm = t.mock.fn();
+  const { client, ws } = setup({ frame: capture, arm });
+  ws.open();
+  const start = client.receive({ type: "input_audio_buffer.speech_started" });
+  t.mock.timers.tick(300);
+  const commit = client.receive({ type: "input_audio_buffer.committed" });
+  await client.receive({ type: "input_audio_buffer.committed" });
+  assert.equal(arm.mock.callCount(), 1);
+  assert.equal(ws.sent.length, 1);
+  t.mock.timers.tick(50);
+  await start;
+  assert.equal(capture.mock.callCount(), 1);
+  await commit;
+  assert.equal(Date.now(), 350);
+  t.mock.timers.tick(500);
+  assert.equal(capture.mock.callCount(), 1);
+  assert.deepEqual(
+    ws.sent.map((s) => s.type),
+    ["session.update", "conversation.item.create", "response.create"],
+  );
+  assert.equal(ws.sent[1].item.content[0].image_url, frame);
+  assert.equal(ws.sent[2].response.metadata.turn, "1");
+});
+test("a refresh matching the opening image needs no second upload", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const refresh = Promise.withResolvers();
+  let captures = 0;
+  const { client, ws } = setup({
+    frame: () => (++captures === 1 ? Promise.resolve(frame) : refresh.promise),
+  });
+  ws.open();
+  await client.receive({ type: "input_audio_buffer.speech_started" });
+  t.mock.timers.tick(350);
+  t.mock.timers.tick(150);
+  const commit = client.receive({ type: "input_audio_buffer.committed" });
+  refresh.resolve(frame);
+  await commit;
+  assert.equal(captures, 2);
+  assert.deepEqual(
+    ws.sent.map((s) => s.type),
+    ["session.update", "conversation.item.create", "response.create"],
+  );
+});
+test("an expired preview cannot delay or replace a fresh capture", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const opening = Promise.withResolvers();
+  let captures = 0;
+  const { client, ws } = setup({
+    frame: () => (++captures === 1 ? opening.promise : Promise.resolve(frame)),
+  });
+  ws.open();
+  const start = client.receive({ type: "input_audio_buffer.speech_started" });
+  t.mock.timers.tick(450);
+  const commit = client.receive({ type: "input_audio_buffer.committed" });
+  assert.equal(captures, 1);
+  t.mock.timers.tick(50);
+  await commit;
+  opening.resolve("stale");
+  await start;
+  assert.equal(captures, 2);
+  assert.equal(ws.sent.length, 3);
+  assert.equal(ws.sent[1].item.content[0].image_url, frame);
+  assert.equal(ws.sent[2].type, "response.create");
+});
+test("a typed correction supersedes a committed capture even if it fails", async () => {
+  const opening = Promise.withResolvers();
+  const { client, ws } = setup({
+    frame: () => opening.promise,
+  });
+  ws.open();
+  const start = client.receive({ type: "input_audio_buffer.speech_started" });
+  const commit = client.receive({ type: "input_audio_buffer.committed" });
+  client.frame = async () => frame;
+  await client.ask("instead do this");
+  opening.reject(Error("Cancelled"));
+  await Promise.all([start, commit]);
+  assert.equal(ws.sent.length, 3);
+  assert.equal(ws.sent[2].response.metadata.turn, "2");
+  assert(client.pending);
+});
