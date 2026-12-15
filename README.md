@@ -4,6 +4,8 @@ This fork of [Saad Kamal’s Opensky](https://github.com/saadkamal/opensky) adds
 
 Choose **Skip for now** to try local commands without connecting an account. Type `screenshot` to copy the current monitor, `record 3` for a three-second WebM, or `label Hello` to check placement. Press **Ctrl + ,** to choose a provider later.
 
+For faster model screenshots, use the [native Rust build](docs/linux.md#native-capture-on-hyprland). For an optional billable check of Astra’s [video understanding tool](https://developers.openai.com/api/docs/guides/tools-video-understanding), inject `OPENAI_API_KEY` into `npm run test:astra-video`. This diagnostic uses a synthetic moving square, limits requests to four and sends at most 16 distinct frame samples. ChatGPT subscription mode continues to use on-demand screenshots.
+
 **Build this fork from source.** The release downloads, screenshots, demos and historical benchmarks below describe upstream Opensky.
 
 ---

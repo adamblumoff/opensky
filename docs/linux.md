@@ -28,6 +28,14 @@ npm run dist:linux:arm64  # ARM64
 
 Extract the resulting archive into `~/.local/opt`. Keep the executable, helpers and resources together. Link its `opensky` executable from `~/.local/bin/opensky` and add that directory to the desktop session’s PATH. On a Surface with Chromium GPU startup issues, launch with `opensky --ozone-platform=x11 --disable-gpu`. The Surface package’s `start` script already sets those flags and adds its bundled wlrctl to PATH.
 
+### Native capture on Hyprland
+
+For a native build, install stable Rust, a C linker, pkg-config and the development files for libjpeg-turbo on the target Linux machine. On Arch, the library package is `libjpeg-turbo`. After `npm ci`, run `npm run dist:linux:native` on the same CPU architecture as the destination. The installer includes the helper in the Linux resources directory. For development, use `npm run build:capture` and then `npm start`.
+
+The Rust helper keeps a Wayland connection open between requests, reads a single named output via wlr-screencopy and returns a scaled JPEG. No frames are requested while the helper is idle. It exits on Stop, app exit or 30 seconds of inactivity. The app discards a model frame if the selected display changes during capture. Transformed displays, unavailable helpers and capture failures use grim. Full-resolution clipboard crops, recordings and permission tests still use grim. Set `OPENSKY_NATIVE_CAPTURE=0` before launch to disable the helper.
+
+Run `npm run test:capture` inside an active Hyprland session after building the helper for a one-shot comparison against grim. It reads the pointer’s display locally, logs timing, dimensions and an aggregate color difference, and never contacts a model. Keep the desktop still during the check.
+
 ### Multiple monitors
 
 Move the pointer to a display before opening the bar. Screenshots copy that display at full resolution. Model images use at most 1440 pixels on the longer side. An idle live session can follow your pointer to the other monitor, so pause sharing before moving to private content.
